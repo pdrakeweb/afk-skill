@@ -54,17 +54,33 @@ present, so it runs first and fast:
   MCP servers the queued work will hit and gets them approved in one batch.
   Grants are recorded **verbatim with their scope** — a grant of "`alembic
   upgrade` on dev" is not a grant on staging. An unanswered request is a denial.
+- **Outward actions, asked once.** Which pushes, PRs, merges, and sends you
+  allow — and any allowances already written in the repo's own instructions.
+  Each is recorded in `.afk/grants` with its source.
 - Then the ordinary pending decisions, the work queue (the scope boundary for
-  the whole absence), and the watchdog.
+  the whole absence) with caps, and arming: the `.afk/` state directory, the
+  gate hook with a self-test, and the supervisor clock.
 
 **2 — Stakes tiers.** Every decision is classified before it is acted on. On a
 boundary, it goes to the **higher** tier.
 
 | Tier | Examples | Behaviour |
 |---|---|---|
-| **Low** | editing code, tests, refactors, research, local commits | Decide, act, log with rationale + reversal steps |
-| **Medium** | architecture, new files/repos, new dependency, sending a message | Convene the [council skill](https://github.com/pdrakeweb/council-skill); act on the verdict; log the debate |
-| **High / irreversible** | pushing to `main`, deleting data, money, publishing, credentials, production | **STOP.** Write `BLOCKED_<timestamp>.md` and move on |
+| **Low** | editing code, tests, refactors, research, local commits, a non-force push to a feature branch, a draft PR | Decide, act, log with rationale + reversal steps |
+| **Medium** | architecture, new files/repos, new dependency, a substantive reply you allowed | Convene the [council skill](https://github.com/pdrakeweb/council-skill); act on the verdict; log the debate |
+| **High** | force-push, push/merge to `main`, publish/deploy, money, contacting a new party, deleting data — unless you explicitly allowed it; credentials and consent always | **STOP.** Write `.afk/blocked/BLOCKED_<timestamp>.md` and move on |
+
+It **may** push, merge, send and the like when you explicitly allowed it (at
+departure, in the repo's `CLAUDE.md`, or in the task itself — recorded with its
+source), when it is the inherent side effect of a tool you asked it to use, or
+when it is easily reversible. The full policy is
+[`afk/references/tiers.md`](afk/references/tiers.md).
+
+A **gate hook** backs this up: at departure the skill installs a PreToolUse hook
+that refuses force-pushes, pushes to protected branches, publishes and the like
+unless `.afk/grants` allows them — for sub-agents as well as the supervisor —
+self-tests it, and removes it on return. It is a backstop for mis-tiered work,
+not the policy ([`gate.md`](afk/references/gate.md) lists its limits).
 
 There is **no confidence level that unlocks the high tier** — not even a
 high-confidence council verdict. The council rules on what is *wise*, not on
@@ -102,154 +118,103 @@ Sub-agents are briefed to **return, not ask**: "returning with a question is a
 successful outcome and costs the session nothing; stalling costs it hours."
 
 **6 — Decision log.** Every decision (not every action) goes to
-`afk_log_YYYY-MM-DD.md` with rationale, alternatives considered, and how to
-reverse it. Logged *before* acting, so a crash mid-action leaves a recoverable
-record of intent.
+`.afk/log_YYYY-MM-DD.md` with rationale, alternatives considered, and how to
+reverse it. Intent is logged *before* acting, so a crash mid-action leaves a
+recoverable record.
 
 **7 — Comms.** Acknowledge-only by default: *"The user is AFK until ~17:00. I've
 flagged this for them."* Never agrees to a deadline, scope, price, or meeting;
-never speaks to your availability or opinions; never initiates outbound contact.
-Anything beyond an acknowledgement is a medium-stakes decision — councilled or
-blocked.
+never speaks to your availability or opinions; never contacts someone new
+unless you allowed it. Anything beyond an acknowledgement needs your allowance
+for that kind of reply, and then goes through the council.
 
 **8 — Return briefing.** Ordered so anything needing action sits above anything
 that's merely news: do-this-first → blocked → questions the council couldn't
-answer → needs review → completed → decisions → **stalls and retries** →
-messages → in flight. Then it stops and waits: you being back is not an
+answer → needs review → allowances recorded → completed → decisions →
+**stalls, retries, caps** → messages → in flight. Then it stops and waits: you being back is not an
 approval.
 
 The stalls section is where the *next* absence gets better — a stall on a
 missing permission is a permission to pre-authorize next time, and it says so
 explicitly rather than leaving you to infer it from a symptom.
 
-## The watchdog, and what it honestly can't do
+## The clock, and what it honestly can't do
 
-Saying "AFK mode" arms a long-lived background agent whose only job is to watch
-— no work, so its context stays clean enough to last the absence. It watches for
-Remote Control loss, stalled sub-agents, and queue exhaustion.
+The supervisor wakes every ~5 minutes on a re-armed timer, whether or not
+anything happened — stalled workers send no notification, so nothing else
+would wake it. Each tick checks for a takeover, writes a **heartbeat** to
+`.afk/progress.md`, checks for stalled workers and the absence caps, and
+re-arms. The heartbeat is written by the supervisor itself, so it is proof the
+supervisor is alive, not just that a shell loop is.
 
-**On Remote Control loss it cannot self-heal.** `/remote-control` is a UI
-command; no agent, main or sub, can invoke it. So it logs the loss, switches to
-conservative mode from that moment (the tier boundary moves because the safety
-net is gone), tries one push anyway in case the channel is only partly degraded,
-**goes dark**, and puts *"re-run `/remote-control`"* at the top of your return
-briefing with the window during which nothing could reach you.
+**It cannot fix Remote Control.** `/remote-control` is a UI command; no agent
+can invoke it. Remote Control is checked when a push is actually needed; two
+consecutive failures count as a loss. Then it logs the loss, switches to
+conservative mode, tries one push anyway, **goes dark**, and puts *"re-run
+`/remote-control`"* at the top of your return briefing with the window during
+which nothing could reach you.
 
 ## Going dark, and taking over
 
-A session that loses Remote Control isn't broken — it's **unobservable**, which
-is worse, because it looks exactly like a session that died. Going dark turns
-that into two things you can actually do.
+A session that loses Remote Control isn't broken — it's **unobservable**. Two
+things you can do:
 
-### Follow along
+- **Follow along:** `tail -f .afk/progress.md` (or open it). One line per state
+  change, plus the heartbeat — so "no entries" is never ambiguous between
+  *nothing is happening* and *the session is dead*.
+- **Take over:** start a new Claude Code session in the same directory with
+  Remote Control working and say **"take over the AFK session"**.
 
-It starts `afk_progress.md` — append-only, tailable from anywhere:
+The two sessions share a filesystem and nothing else, so every signal is a file
+under `.afk/handoff/gen-N/`. The new session wins a `mkdir` lock and writes a
+request; the old one **quiesces before describing** (stops sub-agents,
+WIP-commits), writes a knowledge dump and a sentinel last, and stops; the new
+one verifies the dump against git (**believe git**), writes an ack, and resumes
+under the same grants, verbatim. Owner ids and generation numbers make sure a
+stale file or a late-waking old session can never act. The dump's most valuable
+section is **"tried and failed, and why"**.
 
-```bash
-tail -f afk_progress.md
-```
-
-One line per state change, plus a **heartbeat every 2 minutes even when nothing
-happens**. The heartbeat is the load-bearing part: without it, "no entries" is
-ambiguous between *nothing is happening* and *the session is dead*, and those
-demand opposite responses from you. It runs detached, so it costs the supervisor
-no context.
-
-### Or take over
-
-Start a new Claude Code session in the same directory with Remote Control
-working and say **"take over the AFK session"**. The two sessions share a
-filesystem and nothing else, so every signal is a file:
-
-| File | Written by | Meaning |
-|---|---|---|
-| `afk_handoff/TAKEOVER_REQUEST.md` | **new** | "I have Remote Control. Dump and stand down." |
-| `afk_handoff/HANDOFF_PROMPT.md` | old | The knowledge dump, written as an ingestible prompt |
-| `afk_handoff/HANDOFF_COMPLETE` | old | Sentinel, written **last** — until it exists the dump may be partial |
-| `afk_handoff/TAKEOVER_ACK.md` | **new** | "I have it. Stop." |
-
-The old session can't poll — it's an agent, not a daemon — so it arms a one-shot
-background `until` loop watching for the request file. That loop's *completion
-notification* is what wakes it.
-
-On waking it **quiesces before describing**: stops sub-agents, WIP-commits or
-stashes in-flight work, *then* writes the dump. That order is the correctness
-property — a dump written before quiescing describes a world that no longer
-exists by the time it's read.
-
-The dump's most valuable section is **"tried and failed, and why"**. Without it
-the new session's first act is to repeat a failure the old one already paid for,
-and the takeover is a net loss.
-
-### Warm, or cold
-
-The new session decides on evidence, not a guess — the heartbeat age:
-
-| Last heartbeat | Old session | Action |
-|---|---|---|
-| < 5 min | **alive** | Warm takeover — request the dump. **Never seize.** |
-| 5–15 min | ambiguous | Request, wait the full 10-minute timeout |
-| > 15 min / no log | dead | Cold takeover — reconstruct from artifacts |
-
-Cold takeover is a *reconstruction*, and everything it produces is labelled as
-such. It trusts git over every other artifact, and the "tried and failed"
-knowledge is simply gone — which is the real cost, and the briefing says so.
-
-The new session verifies the dump against `git` before acting (**believe git** —
-the dump is a self-report from a session that had just been interrupted), and
-carries the permission grants over **verbatim**: the original authorization
-transfers exactly, neither widened nor narrowed. Then it leads your briefing
-with the **open questions**, because you're finally there to answer them.
-
-### Split-brain
-
-Two sessions acting on one working tree corrupts state in ways no log can
-reconstruct. `afk_session.md` `Status:` is the token — `ACTIVE` → `HANDING_OFF`
-→ `HANDED_OFF` — and exactly one session holds it. The old session stops the
-instant it writes `HANDING_OFF`, *before* the dump. The new one doesn't act
-until it has written the ack. `TAKEOVER_ACK.md` stops the old session
-unconditionally, mid-task, no finishing up. An unacknowledged old session stays
-stopped forever rather than resuming on a timeout — a resume-on-timeout is
-exactly the double-actor case.
+Warm or cold is decided on the heartbeat: under 12 minutes, alive — request the
+dump, never seize; over 25 minutes, cold takeover, a labelled reconstruction
+from artifacts. Full protocol: [`handoff.md`](afk/references/handoff.md).
 
 ## Council integration, and the fallback
 
 Medium-stakes decisions **and every question that arises** go to the
-[`council`](https://github.com/pdrakeweb/council-skill) skill — debaters in
-clean parallel contexts who then cross-examine each other, and a Judge who rules
-with a confidence level. AFK reads the machine-readable verdict line and:
+[`council`](https://github.com/pdrakeweb/council-skill) skill with numbered
+options — a lite council for trivially reversible choices, a full one
+otherwise. AFK reads the machine-readable trailer (v1) and:
 
-- **high / medium** confidence → proceed with the verdict's option
-- **low** confidence → **do not proceed.** Block and defer. A low-confidence
-  verdict is the council saying it lacks the information to decide; acting
-  anyway throws away the only useful signal it produced.
+- **high / medium** confidence → proceed with the chosen option (medium first
+  checks anything it can verify locally)
+- **low**, no verdict, or an unreadable trailer → **do not proceed.** Block and
+  defer. A council that did not decide fails closed.
 
-Every `COUNCIL_NEEDS` item — the facts the council lacked — is carried into your
-return briefing as "questions the council couldn't answer". Those are precisely
-the things worth your attention.
+Every missing fact the council names is carried into your return briefing as
+"questions the council couldn't answer". Contract:
+[`council-contract.md`](afk/references/council-contract.md).
 
 **If the council skill is not installed**, medium-stakes decisions fall back to
-best-effort: reason through the case-for, failure modes, and feasibility *in
-writing*, act only at the easily-reversible end of medium, and log the entry
-flagged `⚠ UNVERIFIED — single-model judgement only`. Every unverified decision
-gets its own heading in the return briefing, so you can see at a glance exactly
-which calls were made without adversarial review. Questions then have nowhere to
-route, so the threshold tightens: a question that would have been councilled and
-can't be is a block unless it's trivially reversible.
+best-effort: reason through the case in writing, act only at the
+easily-reversible end of medium, and log the entry flagged `⚠ UNVERIFIED`. Every
+unverified decision gets its own heading in the return briefing.
 
 ## Files it writes
 
-Into the working directory, not the repo:
+All under `.afk/` in the working directory, which departure adds to
+`.git/info/exclude` so nothing is ever committed by accident:
 
 | File | Purpose |
 |---|---|
-| `afk_session.md` | Departure/return times, Remote Control state, mode, work queue, **permission grants and denials verbatim with scope**, expertise answers, pre-authorizations, and the takeover token `Status:` |
-| `afk_log_YYYY-MM-DD.md` | Decisions (tier, rationale, alternatives, reversal), **stalls and retries**, infrastructure events, messages |
-| `BLOCKED_<YYYY-MM-DDTHH-MM>.md` | One per blocked decision: what's needed, the council's recommendation, exact current state |
-| `afk_progress.md` | Only when dark. Append-only, tailable, heartbeated |
-| `afk_handoff/` | Only during a takeover. Request, dump, sentinel, ack |
+| `.afk/session.md` | Owner, generation, status token, times, runtime, Remote Control, mode, gate, caps, work queue, **grants and denials verbatim with scope**, expertise answers, pre-authorizations |
+| `.afk/grants` | Explicit allowances, one regex per line, each with its source |
+| `.afk/progress.md` | Append-only follow-along log with the heartbeat |
+| `.afk/log_YYYY-MM-DD.md` | Decisions (tier, rationale, alternatives, reversal), stalls, retries, caps, infrastructure events, messages |
+| `.afk/blocked/BLOCKED_<ts>.md` | One per blocked decision: what's needed, the council's recommendation, exact current state |
+| `.afk/handoff/gen-N/` | Only during a takeover: locks, request, dump, sentinel, ack |
+| `.afk/gate/`, `.afk/afk_gate.sh` | The gate hook and its install record |
 
-`afk_session.md` staying `ACTIVE` is what lets a fresh session resume under AFK
+`.afk/session.md` staying `ACTIVE` is what lets a fresh session resume under AFK
 rules rather than assuming you're back because something got typed — you may
 just be checking in from a phone.
 
