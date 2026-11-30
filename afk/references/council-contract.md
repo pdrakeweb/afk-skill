@@ -42,8 +42,8 @@ COUNCIL_VERDICT: <ID|NONE> | CONFIDENCE: <high|medium|low>
 COUNCIL_NEEDS: <comma-separated missing facts, or none>
 COUNCIL_TRAILER: v1
 COUNCIL_NEED: <one missing fact>
-COUNCIL_ACTION: <one line, or none>
-COUNCIL_LOG: <path, or none>
+COUNCIL_ACTION: <one line: what to do for the chosen option, or "none">
+COUNCIL_LOG: <path to the council log file, or none>
 ```
 
 `COUNCIL_NEED:` appears zero or more times, one fact per line. The first two

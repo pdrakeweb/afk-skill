@@ -104,8 +104,8 @@ COUNCIL_VERDICT: <ID|NONE> | CONFIDENCE: <high|medium|low>
 COUNCIL_NEEDS: <comma-separated missing facts, or none>
 COUNCIL_TRAILER: v1
 COUNCIL_NEED: <one missing fact>          (0..n lines)
-COUNCIL_ACTION: <one line, or "none">
-COUNCIL_LOG: <path, or none>
+COUNCIL_ACTION: <one line: what to do for the chosen option, or "none">
+COUNCIL_LOG: <path to the council log file, or none>
 ```
 
 The first two lines are the pre-v1 trailer, byte-for-byte unchanged; v1 only

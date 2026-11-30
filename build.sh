@@ -2,8 +2,9 @@
 #
 # Package the skill into <skill-name>.skill (Cowork / claude.ai upload format).
 #
-# POSIX counterpart to build.ps1 — same validations, same output, so a build on
-# macOS/Linux/Git-Bash is byte-equivalent to a build on Windows PowerShell.
+# POSIX counterpart to build.ps1 — same validations and the same archive layout
+# (the skill folder as the single top-level entry). Archive bytes can differ
+# with the zip tool used; the file contents do not.
 #
 # SHARED SKELETON-STYLE FILE — generic on purpose; it auto-discovers the single
 # SKILL.md-bearing directory, so it needs no per-skill edits and can be copied
@@ -18,7 +19,7 @@
 #
 # Usage:
 #   ./build.sh          # -> <skill>.skill
-#   ./build.sh --zip    # -> <skill>.skill and <skill>.zip (identical bytes)
+#   ./build.sh --zip    # -> <skill>.skill and <skill>.zip (the same file, copied)
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -86,9 +87,9 @@ desc_clean=$(printf '%s' "$desc" | tr -d '>' | sed 's/^[[:space:]]*//;s/[[:space
 [ "${#desc}" -le 1024 ] || die "SKILL.md description exceeds 1024 chars (${#desc})."
 
 # --- validate frontmatter version matches the VERSION stamp -------------------
-md_ver=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([0-9]\+\.[0-9]\+\.[0-9]\+\)"\{0,1\}.*$/\1/p' \
+md_ver=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"\{0,1\}.*$/\1/p' \
     "$skill_dir/SKILL.md" | head -1)
-file_ver=$(sed -n 's/.*SKILL_VERSION[[:space:]]*=[[:space:]]*"\([0-9]\+\.[0-9]\+\.[0-9]\+\)".*/\1/p' \
+file_ver=$(sed -n 's/.*SKILL_VERSION[[:space:]]*=[[:space:]]*"\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' \
     "$skill_dir/VERSION" 2>/dev/null | head -1)
 [ -n "$md_ver" ] && [ -n "$file_ver" ] || \
     die "Missing version: in SKILL.md frontmatter or SKILL_VERSION in $skill_dir/VERSION"
@@ -107,7 +108,7 @@ find "$tmp/$skill_dir" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null
 data_dir="$tmp/$skill_dir/data"
 rm -rf "$data_dir"
 mkdir -p "$data_dir"
-echo "This directory is created at runtime (logs). Ships empty." > "$data_dir/.gitkeep"
+echo "Reserved for runtime state. Ships empty. Skill logs, if any, are written to the working directory, not here." > "$data_dir/.gitkeep"
 
 # Zip via whatever this machine actually has. `zip` is absent from a default
 # Git-Bash install on Windows, and Python's zipfile module is the most reliable

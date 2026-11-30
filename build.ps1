@@ -48,7 +48,7 @@ if ($skillName -cnotmatch '^[a-z0-9-]+$') {
     Write-Error "Skill name '$skillName' must be lowercase letters, digits, hyphens only."
     exit 1
 }
-if ($skillName -match '(?i)\b(claude|anthropic)\b') {
+if ($skillName -match '(?i)(claude|anthropic)') {
     Write-Error "Skill name '$skillName' uses a reserved word (claude/anthropic)."
     exit 1
 }
@@ -103,7 +103,7 @@ if (Test-Path $dataDir) {
 # LF, not Set-Content's CRLF, so this file is byte-identical to build.sh's.
 [System.IO.File]::WriteAllText(
     (Join-Path $dataDir ".gitkeep"),
-    "This directory is created at runtime (logs). Ships empty.`n")
+    "Reserved for runtime state. Ships empty. Skill logs, if any, are written to the working directory, not here.`n")
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $dest = (Join-Path (Resolve-Path .).Path $outName)
