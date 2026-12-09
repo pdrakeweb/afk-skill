@@ -16,8 +16,21 @@ the user is away (§7). It is communication style only.
 
 ## Where personas live
 
-`personas/` in the skill directory, one file per persona. Filename is the
-persona name, lowercase with dashes: `personas/concise.md`.
+Two places, one file per persona, filename = persona name, lowercase with
+dashes:
+
+| Location | What | Written by |
+|---|---|---|
+| `personas/` in the skill directory | The shipped examples (`concise.md`) and the blank form (`_template.md`). | The skill's releases only — **never write here.** |
+| `data/personas/` in the skill directory, or `~/.afk/personas/` when that is not writable | The user's own personas, from onboarding. | Onboarding |
+
+Why not the skill's `personas/`: the deploy script mirrors the skill directory
+(only `data/` survives a redeploy), an uploaded skill's directory is read-only,
+and a persona derived from someone's email must never end up packaged in a
+release. `data/` ships empty and is gitignored; `~/.afk/` is outside every repo.
+
+Lookup order at departure: `data/personas/`, then `~/.afk/personas/`, then the
+shipped `personas/`. A user persona with the same name as a shipped one wins.
 
 Schema — every persona file carries these fields (see
 `personas/_template.md` for the blank form):
@@ -44,7 +57,7 @@ guidance, not quoted mail.
 
 Onboarding runs while the user is present — standalone, when they say "set
 up a persona", "add a persona", or "onboard a persona", or as part of
-departure (§1.8) if they accept the offer. The user picks one path per
+departure (§1.7) if they accept the offer. The user picks one path per
 persona. Either path ends the same way: a persona file, read back to the
 user, saved only after they approve it.
 
@@ -127,19 +140,20 @@ win. The file is theirs; the corpus is evidence, not authority.
 
 ## Selection at departure
 
-At departure (§1.8): if personas exist, ask which one this session uses, or
+At departure (§1.7): if personas exist, ask which one this session uses, or
 none. Default is none — plain acknowledge-only, the current behaviour. The
-choice is fixed for the session and recorded in `afk_session.md`. A persona
+choice is fixed for the session and recorded in `.afk/session.md`. A persona
 does not change the comms posture (§1.6): "no comms" from the user still
 means acknowledge and log, in whatever voice is active.
 
 ## Add, edit, remove
 
-- **Add:** run onboarding again; a new file lands in `personas/`.
+- **Add:** run onboarding again; a new file lands in `data/personas/` (or
+  `~/.afk/personas/`).
 - **Edit:** the user says what to change; edit the file; read it back.
   An edit takes effect from the next session, never mid-session.
-- **Remove:** delete the file. If it was the only persona, the next departure
-  offers onboarding again. A session never references a deleted persona.
+- **Remove:** delete the user's file (never a shipped one). If no user persona
+  remains, the next departure offers onboarding again. A session never references a deleted persona.
 
 ## Guardrails (summary)
 

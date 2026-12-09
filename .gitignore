@@ -2,18 +2,20 @@
 *.skill
 *.zip
 
-# runtime data
+# runtime data — includes user personas (data/personas/), never committed
 afk/data/*
 !afk/data/.gitkeep
 
 # artifacts the skill writes into whatever directory it runs in —
 # these are session records, never committed to the skill repo
+.afk/
+council_log_*.md
+# pre-1.0 layout
 afk_log_*.md
 afk_session.md
 afk_progress.md
 afk_handoff/
 BLOCKED_*.md
-council_log_*.md
 
 # secrets — belt and braces; nothing in this repo should ever need them
 .env

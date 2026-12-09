@@ -1,0 +1,70 @@
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # build.sh refuses to package on a naming, description or version-stamp
+      # problem, so building is the main check.
+      - name: Build
+        run: bash build.sh
+
+      # The council trailer v1 is a cross-repo contract. These exact lines must
+      # appear in the contract reference and in CLAUDE.md; council-skill pins the
+      # same lines on its side.
+      - name: Trailer v1 contract lines
+        run: |
+          set -euo pipefail
+          lines='COUNCIL_VERDICT: <ID|NONE> | CONFIDENCE: <high|medium|low>
+          COUNCIL_NEEDS: <comma-separated missing facts, or none>
+          COUNCIL_TRAILER: v1
+          COUNCIL_NEED: <one missing fact>
+          COUNCIL_ACTION: <one line: what to do for the chosen option, or "none">
+          COUNCIL_LOG: <path to the council log file, or none>'
+          printf '%s\n' "$lines" | sed 's/^[[:space:]]*//' | while IFS= read -r l; do
+            for f in afk/references/council-contract.md; do
+              grep -Fxq -- "$l" "$f" || { echo "missing in $f: $l" >&2; exit 1; }
+            done
+          done
+          for k in COUNCIL_VERDICT COUNCIL_NEEDS COUNCIL_TRAILER COUNCIL_NEED: COUNCIL_ACTION COUNCIL_LOG; do
+            grep -q -- "$k" CLAUDE.md || { echo "CLAUDE.md does not mention $k" >&2; exit 1; }
+          done
+
+      # The gate hook is the one piece of executable behaviour; pin it.
+      - name: Gate hook behaviour
+        run: |
+          set -euo pipefail
+          sh -n afk/scripts/afk_gate.sh
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          t=$(mktemp -d); cd "$t"; git init -q -b main; git commit -q --allow-empty -m x; git checkout -q -b feat
+          gate="$GITHUB_WORKSPACE/afk/scripts/afk_gate.sh"
+          check() {  # $1 expected exit, $2 command
+            ev=$(python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$2")
+            set +e; printf '%s' "$ev" | CLAUDE_PROJECT_DIR="$t" sh "$gate" 2>/dev/null; rc=$?; set -e
+            [ "$rc" = "$1" ] || { echo "expected $1 got $rc: $2" >&2; exit 1; }
+          }
+          check 0 'git push origin feat'
+          check 0 'git commit -m "push --force docs"'
+          check 0 'gh pr create --draft'
+          check 2 'git push --force origin feat'
+          check 2 'git push origin +feat'
+          check 2 'git push origin feat:main'
+          check 2 'git push origin --delete feat'
+          check 2 'git push origin :feat'
+          check 2 'npm test && npm publish'
+          check 2 'gh release create v1'
+          check 2 'gh pr merge 12'
+          check 2 'true afk-gate-selftest || git push --force origin afk-gate-selftest'
+          mkdir -p .afk; printf 'ALLOW ^gh pr merge 12$  # source: ci\n' > .afk/grants
+          check 0 'gh pr merge 12'
+          check 2 'gh pr merge 13'
+          git checkout -q main; check 2 'git push origin'
+          echo "gate ok"
